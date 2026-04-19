@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Company Shelf — Admin Portal</title>
+<link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel">
+const { useState, useEffect } = React;
+const API = 'http://localhost:5000';
+
+/* ── API ── */
+const tok = () => localStorage.getItem('cs_tok');
+async function req(method, path, body) {
+  const opts = { method, headers: { 'Content-Type':'application/json', ...(tok()?{Authorization:`Bearer ${tok()}`}:{}) } };
+  if (body) opts.body = JSON.stringify(body);
+  try {
+    const r = await fetch(API+path, opts);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error||'Error');
+    return { d, ok:true };
+  } catch(e) { return { d:null, ok:false, err:e.message }; }
+}
+
+/* ── DEMO STATE ── */
+let demo = false;
+const DS = {
+  companies: [
+    {id:'c1',name:'ProcDNA',cgpaCriteria:'cgpa',cgpaValue:'7.5',type:'placement',branches:['CSE','IT'],dateOfHiring:'2025-11-15',passoutYear:'2025',domain:'tech',ctc:'12 LPA',ppo:false},
+    {id:'c2',name:'Tata Steel',cgpaCriteria:'no_backlogs',cgpaValue:null,type:'intern',branches:['MECH','MME'],dateOfHiring:'2025-12-01',passoutYear:'2025',domain:'core',ctc:'40K/month',ppo:true},
+  ],
+  experiences: [
+    {id:'e1',companyId:'c1',candidateName:'Yash Tiwari',branch:'CSE',enrollmentNumber:'BT21CSE001',cgpa:'8.21',role:'Business Analyst',ppo:false,ctc:'12 LPA',
+     overallReview:'Great culture, smooth process.',preparationTips:'Brush up SQL and case studies. Know your resume inside out.',
+     rounds:[{id:'r1',order:1,roundName:'OA',mode:'online',details:'60 min, 2 DSA problems.'},{id:'r2',order:2,roundName:'Interview',mode:'online',details:'HR + technical.'}],
+     publishedBy:'admin@vnit.ac.in',publishedAt:'2025-01-10T10:00:00Z',updatedAt:'2025-01-10T10:00:00Z'},
+  ],
+  logs:[],
+};
+function demoFB(method, path, body) {
+  const parts = path.replace(/\?.*$/,'').split('/').filter(Boolean);
+  const res=parts[1]; const id=parts[2];
+  if(method==='GET'){
+    if(res==='experiences') return DS.experiences.map(e=>({...e,company:DS.companies.find(c=>c.id===e.companyId)}));
+    return [...(DS[res]||[])];
+  }
+  if(method==='POST'){const item={...body,id:'d'+Date.now(),createdAt:new Date().toISOString()};DS[res]=[...(DS[res]||[]),item];return item;}
+  if(method==='PUT'){DS[res]=DS[res].map(i=>i.id===id?{...i,...body}:i);return DS[res].find(i=>i.id===id)||{};}
+  if(method==='DELETE'){DS[res]=DS[res].filter(i=>i.id!==id);return{message:'Deleted'};}
+  return{};
+}
+async function api(method, path, body) {
+  const r = await req(method, path, body);
+  if(!r.ok){demo=true;return demoFB(method,path,body);}
+  return r.d;
+}
+
+/* ── CONSTANTS ── */
+const BRANCHES    = ['CSE','IT','ECE','EEE','MECH','CIVIL','MME','CME','BIO','MINING'];
+const DOMAINS     = [{v:'core',l:'Core'},{v:'tech',l:'Tech'},{v:'other',l:'Other'}];
+const TYPES       = [{v:'intern',l:'Internship'},{v:'placement',l:'Placement'}];
+const CGPA_OPTS   = [{v:'no_backlogs',l:'No Backlogs'},{v:'cgpa',l:'CGPA Cutoff'}];
+const ROUND_NAMES = ['OA','GD','GT','HR','Interview','Technical','Case Study','Other'];
+const MODES       = [{v:'online',l:'Online'},{v:'offline',l:'Offline'}];
+
+/* ── VALIDATION ── */
+// Enrollment: BT/MT/PH + 2-digit year + dept + 3-digit roll
+const ENROLL_RE   = /^(BT|MT|PH)\d{2}(CSE|ECE|CME|MIN|CIV|EEE|MEC|MME|IT|BIO|MET)\d{3}$/i;
+// CGPA: 0.00 – 10.00, up to 2 decimal places
+const CGPA_RE     = /^(10(\.0{1,2})?|[0-9](\.\d{1,2})?)$/;
+
+/* ── HELPERS ── */
+const fmtDate = d => d?new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'—';
+const fmtTs   = d => d?new Date(d).toLocaleString('en-IN'):'—';
+const initials= n => n?n.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase():'?';
+const domainBadge = d => d==='core'?<span className="badge badge-amber">Core</span>:d==='tech'?<span className="badge badge-blue">Tech</span>:<span className="badge badge-gray">Other</span>;
+const typeBadge   = t => t==='placement'?<span className="badge badge-green">Placement</span>:<span className="badge badge-amber">Intern</span>;
+
+/* ── ICONS ── */
+const Ic={
+  home:    <svg viewBox="0 0 20 20" fill="currentColor"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"/></svg>,
+  company: <svg viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a1 1 0 110 2h-3a1 1 0 01-1-1v-2a1 1 0 00-1-1H9a1 1 0 00-1 1v2a1 1 0 01-1 1H4a1 1 0 110-2V4zm3 1h2v2H7V5zm2 4H7v2h2V9zm2-4h2v2h-2V5zm2 4h-2v2h2V9z" clipRule="evenodd"/></svg>,
+  add:     <svg viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd"/></svg>,
+  list:    <svg viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h6a1 1 0 110 2H4a1 1 0 01-1-1z" clipRule="evenodd"/></svg>,
+  log:     <svg viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clipRule="evenodd"/></svg>,
+  ext:     <svg viewBox="0 0 20 20" fill="currentColor"><path d="M11 3a1 1 0 100 2h2.586l-6.293 6.293a1 1 0 101.414 1.414L15 6.414V9a1 1 0 102 0V4a1 1 0 00-1-1h-5z"/><path d="M5 5a2 2 0 00-2 2v8a2 2 0 002 2h8a2 2 0 002-2v-3a1 1 0 10-2 0v3H5V7h3a1 1 0 000-2H5z"/></svg>,
+  trash:   <svg viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd"/></svg>,
+  edit:    <svg viewBox="0 0 20 20" fill="currentColor"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z"/></svg>,
+  eye:     <svg viewBox="0 0 20 20" fill="currentColor"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"/></svg>,
+  check:   <svg viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"/></svg>,
+};
+
+/* ══════ SIDEBAR ══════ */
+function Sidebar({active,setActive,user,onLogout}){
+  const nav=[
+    {id:'dashboard',label:'Dashboard',icon:Ic.home},
+    {id:'add',label:'Publish Experience',icon:Ic.add},
+    {id:'entries',label:'All Entries',icon:Ic.list},
+    {id:'companies',label:'Companies',icon:Ic.company},
+    {id:'logs',label:'Audit Logs',icon:Ic.log},
+  ];
+  return(
+    <div className="sidebar">
+      <div className="sidebar-logo"><h1>📚 Company Shelf</h1><p>VNIT T&amp;P Admin</p></div>
+      <nav className="sidebar-nav">
+        {nav.map(n=><button key={n.id} className={`nav-item${active===n.id?' active':''}`} onClick={()=>setActive(n.id)}>{n.icon}{n.label}</button>)}
+        <hr className="nav-divider"/>
+        <button className="nav-item" onClick={()=>window.open('website.html','_blank')}>{Ic.ext} View Website</button>
+      </nav>
+      <div className="sidebar-footer">
+        <div className="sidebar-user"><div className="sidebar-avatar">{initials(user?.name)}</div><div className="sidebar-user-info"><p>{user?.name}</p><span>{user?.email}</span></div></div>
+        <button className="btn-logout" onClick={onLogout}>Sign out</button>
+      </div>
+    </div>
+  );
+}
+
+/* ══════ DASHBOARD ══════ */
+function Dashboard({companies,experiences,logs}){
+  const roles=[...new Set(experiences.map(e=>e.role).filter(Boolean))];
+  const stats=[
+    {label:'Total Experiences',value:experiences.length,sub:'Published interviews',icon:'🎓',color:'blue'},
+    {label:'Companies',value:companies.length,sub:'Unique companies',icon:'🏢',color:'green'},
+    {label:'Unique Roles',value:roles.length,sub:'Across all entries',icon:'💼',color:'amber'},
+    {label:'Audit Logs',value:logs.length,sub:'Immutable chain entries',icon:'🔐',color:'red'},
+  ];
+  return(
+    <div>
+      <div className="stats-row">
+        {stats.map(s=>(
+          <div className="stat-card" key={s.label}>
+            <div className={`stat-icon ${s.color}`}>{s.icon}</div>
+            <div className="stat-label">{s.label}</div>
+            <div className="stat-value">{s.value}</div>
+            <div className="stat-sub">{s.sub}</div>
+          </div>
+        ))}
+      </div>
+      <div className="card">
+        <div className="card-header"><span className="card-title">{Ic.log} Recent Activity</span></div>
+        {logs.length===0
+          ?<div className="empty-state">{Ic.log}<p>No activity yet</p></div>
+          :<div className="table-wrap" style={{border:'none',borderRadius:0}}>
+            <table><thead><tr><th>Time</th><th>Admin</th><th>Action</th><th>Subject</th></tr></thead>
+              <tbody>{[...logs].slice(0,8).map(l=>(
+                <tr key={l.id}>
+                  <td style={{fontSize:12,color:'var(--txt2)'}}>{fmtTs(l.timestamp)}</td>
+                  <td style={{fontSize:12}}>{l.adminMail||l.userEmail}</td>
+                  <td><span className="log-action">{l.action}</span></td>
+                  <td style={{fontSize:12,color:'var(--txt2)'}}>{l.subject||l.payload?.candidateName||l.payload?.name||'—'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+  );
+}
+
+/* ══════ COMPANY MODAL ══════ */
+function CompanyModal({initial,onClose,onSave}){
+  const blank={name:'',cgpaCriteria:'no_backlogs',cgpaValue:'',type:'placement',branches:[],dateOfHiring:'',passoutYear:'',domain:'tech',ctc:'',ppo:false};
+  const [form,setForm]=useState(initial?{...initial,ppo:!!initial.ppo}:blank);
+  const [err,setErr]=useState('');
+  const set=(k,v)=>setForm(f=>({...f,[k]:v}));
+  const toggleBranch=b=>setForm(f=>({...f,branches:f.branches.includes(b)?f.branches.filter(x=>x!==b):[...f.branches,b]}));
+  async function save(){
+    if(!form.name.trim()) return setErr('Company name required');
+    if(!form.domain)      return setErr('Domain required');
+    if(!form.branches.length) return setErr('Select at least one branch');
+    setErr(''); await onSave(form);
+  }
+  return(
+    <div className="modal-backdrop">
+      <div className="modal">
+        <div className="modal-header"><span className="modal-title">{initial?'✏️ Edit Company':'🏢 Add Company'}</span><button className="modal-close" onClick={onClose}>×</button></div>
+        <div className="modal-body">
+          {err&&<div className="alert alert-error">{err}</div>}
+          <div className="form-grid" style={{marginBottom:16}}>
+            <div className="form-group span-2"><label>Company Name *</label><input value={form.name} onChange={e=>set('name',e.target.value)} placeholder="e.g. Microsoft"/></div>
+            <div className="form-group"><label>Type *</label><select value={form.type} onChange={e=>set('type',e.target.value)}>{TYPES.map(t=><option key={t.v} value={t.v}>{t.l}</option>)}</select></div>
+            <div className="form-group"><label>Domain *</label><select value={form.domain} onChange={e=>set('domain',e.target.value)}>{DOMAINS.map(d=><option key={d.v} value={d.v}>{d.l}</option>)}</select></div>
+            <div className="form-group"><label>CGPA Criteria</label><select value={form.cgpaCriteria} onChange={e=>set('cgpaCriteria',e.target.value)}>{CGPA_OPTS.map(c=><option key={c.v} value={c.v}>{c.l}</option>)}</select></div>
+            {form.cgpaCriteria==='cgpa'
+              ?<div className="form-group"><label>Min CGPA</label><input type="number" step="0.01" min="0" max="10" value={form.cgpaValue} onChange={e=>set('cgpaValue',e.target.value)} placeholder="e.g. 7.50"/></div>
+              :<div/>}
+            <div className="form-group"><label>CTC / Stipend</label><input value={form.ctc} onChange={e=>set('ctc',e.target.value)} placeholder="e.g. 12 LPA or 40K/month"/></div>
+            <div className="form-group"><label>PPO Offered?</label>
+              <div style={{display:'flex',gap:10,marginTop:4}}>
+                {[{v:true,l:'Yes'},{v:false,l:'No'}].map(o=>(
+                  <button key={String(o.v)} type="button"
+                    className={`company-pill${form.ppo===o.v?' active':''}`}
+                    onClick={()=>set('ppo',o.v)} style={{padding:'7px 20px'}}>
+                    {form.ppo===o.v?'✓ ':''}{o.l}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="form-group"><label>Date of Hiring</label><input type="date" value={form.dateOfHiring} onChange={e=>set('dateOfHiring',e.target.value)}/></div>
+            <div className="form-group"><label>Passout Year</label><input type="number" value={form.passoutYear} onChange={e=>set('passoutYear',e.target.value)} placeholder="2025"/></div>
+          </div>
+          <div className="form-group">
+            <label>Eligible Branches * <span style={{fontWeight:400,color:'var(--txt3)'}}>— tap to toggle</span></label>
+            <div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:6}}>
+              {BRANCHES.map(b=>(
+                <button key={b} type="button" className={`company-pill${form.branches.includes(b)?' active':''}`} onClick={()=>toggleBranch(b)}>
+                  {form.branches.includes(b)?'✓ ':''}{b}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="modal-footer"><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>{initial?'Save Changes':'Add Company'}</button></div>
+      </div>
+    </div>
+  );
+}
+
+/* ══════ COMPANIES PAGE ══════ */
+function CompaniesPage({companies,onRefresh}){
+  const [modal,setModal]=useState(null);
+  const [del,setDel]=useState(null);
+  const [msg,setMsg]=useState('');
+  const flash=m=>{setMsg(m);setTimeout(()=>setMsg(''),3500);};
+  async function handleSave(form){
+    if(modal&&modal.id){await api('PUT',`/api/companies/${modal.id}`,form);flash('Company updated ✓');}
+    else{
+      const r=await req('POST','/api/companies',form);
+      if(!r.ok){if(r.d?.existing)flash('Duplicate for this type & year.');else{demoFB('POST','/api/companies',form);flash('Added (demo).');}}
+      else flash('Company added ✓');
+    }
+    setModal(null);onRefresh();
+  }
+  async function handleDelete(){await api('DELETE',`/api/companies/${del.id}`);setDel(null);onRefresh();}
+  return(
+    <div>
+      {msg&&<div className="alert alert-success">{msg}</div>}
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:22}}>
+        <h2 style={{fontSize:18,fontWeight:700}}>🏢 Companies</h2>
+        <button className="btn btn-primary" onClick={()=>setModal('add')}>{Ic.add} Add Company</button>
+      </div>
+      {companies.length===0
+        ?<div className="empty-state">{Ic.company}<p>No companies yet.</p></div>
+        :<div className="table-wrap">
+          <table>
+            <thead><tr><th>Company</th><th>Type</th><th>Domain</th><th>CGPA</th><th>CTC</th><th>PPO</th><th>Branches</th><th>Date</th><th>Year</th><th>Actions</th></tr></thead>
+            <tbody>
+              {companies.map(c=>(
+                <tr key={c.id}>
+                  <td><strong>{c.name}</strong></td>
+                  <td>{typeBadge(c.type)}</td>
+                  <td>{domainBadge(c.domain)}</td>
+                  <td style={{fontSize:12}}>{c.cgpaCriteria==='cgpa'?`≥${c.cgpaValue}`:'No BL'}</td>
+                  <td style={{fontSize:12}}>{c.ctc||'—'}</td>
+                  <td>{c.ppo?<span className="badge badge-green">Yes</span>:<span className="badge badge-gray">No</span>}</td>
+                  <td><div className="tag-list">{(c.branches||[]).map(b=><span key={b} className="tag">{b}</span>)}</div></td>
+                  <td style={{fontSize:12,color:'var(--txt2)'}}>{fmtDate(c.dateOfHiring)}</td>
+                  <td style={{fontSize:13}}>{c.passoutYear||'—'}</td>
+                  <td><div style={{display:'flex',gap:6}}>
+                    <button className="btn btn-warning btn-sm" onClick={()=>setModal(c)}>{Ic.edit}</button>
+                    <button className="btn btn-danger btn-sm"  onClick={()=>setDel(c)}>{Ic.trash}</button>
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      }
+      {modal&&<CompanyModal initial={modal==='add'?null:modal} onClose={()=>setModal(null)} onSave={handleSave}/>}
+      {del&&(
+        <div className="modal-backdrop"><div className="modal" style={{maxWidth:380}}>
+          <div className="modal-header"><span className="modal-title">Delete Company</span><button className="modal-close" onClick={()=>setDel(null)}>×</button></div>
+          <div className="modal-body"><p>Delete <strong>{del.name}</strong>?</p></div>
+          <div className="modal-footer"><button className="btn btn-ghost" onClick={()=>setDel(null)}>Cancel</button><button className="btn btn-danger" onClick={handleDelete}>Delete</button></div>
+        </div></div>
+      )}
+    </div>
+  );
+}
+
+/* ══════ ROUNDS EDITOR ══════ */
+function RoundsEditor({rounds,onChange}){
+  const add=()=>onChange([...rounds,{id:Date.now().toString(),roundName:'OA',mode:'online',details:''}]);
+  const remove=i=>onChange(rounds.filter((_,idx)=>idx!==i));
+  const upd=(i,k,v)=>onChange(rounds.map((r,idx)=>idx===i?{...r,[k]:v}:r));
+  return(
+    <div>
+      <div className="rounds-list">
+        {rounds.map((r,i)=>(
+          <div key={r.id} className="round-card">
+            <div className="round-header">
+              <span className="round-label">Round {i+1}</span>
+              {rounds.length>1&&<button className="btn btn-danger btn-sm" type="button" onClick={()=>remove(i)}>{Ic.trash} Remove</button>}
+            </div>
+            <div className="form-grid">
+              <div className="form-group"><label>Round Name</label>
+                <select value={r.roundName} onChange={e=>upd(i,'roundName',e.target.value)}>
+                  {ROUND_NAMES.map(n=><option key={n} value={n}>{n}</option>)}
+                </select>
+              </div>
+              <div className="form-group"><label>Mode</label>
+                <select value={r.mode} onChange={e=>upd(i,'mode',e.target.value)}>
+                  {MODES.map(m=><option key={m.v} value={m.v}>{m.l}</option>)}
+                </select>
+              </div>
+              <div className="form-group span-2"><label>Details / Experience in this round</label>
+                <textarea value={r.details} onChange={e=>upd(i,'details',e.target.value)} placeholder="What happened, questions asked, difficulty level..." rows={3}/>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <button className="btn btn-secondary" type="button" style={{marginTop:14,width:'100%'}} onClick={add}>{Ic.add} Add Round</button>
+    </div>
+  );
+}
+
+/* ══════ EXPERIENCE FORM MODAL (edit) ══════ */
+function ExpModal({initial,companies,onClose,onSave}){
+  const blank={companyId:'',candidateName:'',branch:'',enrollmentNumber:'',cgpa:'',role:'',ppo:false,ctc:'',overallReview:'',preparationTips:'',rounds:[{id:'r0',roundName:'OA',mode:'online',details:''}]};
+  const [form,setForm]=useState(initial?{...blank,...initial,rounds:initial.rounds||[{id:'r0',roundName:'OA',mode:'online',details:''}]}:blank);
+  const [enrollErr,setEnrollErr]=useState('');
+  const [cgpaErr,setCgpaErr]=useState('');
+  const [err,setErr]=useState('');
+  const set=(k,v)=>setForm(f=>({...f,[k]:v}));
+
+  function validateEnroll(v){
+    if(!v){setEnrollErr('');return true;}
+    if(!ENROLL_RE.test(v)){setEnrollErr('Format: BT24CSE066');return false;}
+    setEnrollErr('');return true;
+  }
+  function validateCgpa(v){
+    if(!v){setCgpaErr('');return true;}
+    if(!CGPA_RE.test(v)){setCgpaErr('Enter valid CGPA (0–10, max 2 decimal places)');return false;}
+    setCgpaErr('');return true;
+  }
+
+  async function save(){
+    if(!form.companyId)          return setErr('Select a company');
+    if(!form.candidateName.trim())return setErr('Candidate name required');
+    if(!form.branch)              return setErr('Branch required');
+    if(!form.role.trim())         return setErr('Role required');
+    if(form.enrollmentNumber&&!ENROLL_RE.test(form.enrollmentNumber)) return setErr('Fix enrollment number format');
+    if(form.cgpa&&!CGPA_RE.test(form.cgpa)) return setErr('Fix CGPA value');
+    setErr('');await onSave(form);
+  }
+  return(
+    <div className="modal-backdrop">
+      <div className="modal" style={{maxWidth:660}}>
+        <div className="modal-header"><span className="modal-title">{initial?'✏️ Edit Experience':'🎓 Add Experience'}</span><button className="modal-close" onClick={onClose}>×</button></div>
+        <div className="modal-body">
+          {err&&<div className="alert alert-error">{err}</div>}
+          <div className="form-grid" style={{marginBottom:16}}>
+            <div className="form-group span-2"><label>Company *</label>
+              <select value={form.companyId} onChange={e=>set('companyId',e.target.value)}>
+                <option value="">Select company</option>
+                {companies.map(c=><option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
+              </select>
+            </div>
+            <div className="form-group"><label>Candidate Name *</label><input value={form.candidateName} onChange={e=>set('candidateName',e.target.value)} placeholder="Yash Tiwari"/></div>
+            <div className="form-group"><label>Branch *</label>
+              <select value={form.branch} onChange={e=>set('branch',e.target.value)}>
+                <option value="">Select</option>
+                {BRANCHES.map(b=><option key={b} value={b}>{b}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label>Enrollment Number <span style={{fontWeight:400,color:'var(--txt3)'}}>e.g. BT24CSE066</span></label>
+              <input value={form.enrollmentNumber} onChange={e=>{set('enrollmentNumber',e.target.value.toUpperCase());validateEnroll(e.target.value);}} placeholder="BT24CSE066"/>
+              {enrollErr&&<span style={{fontSize:11,color:'var(--danger)',marginTop:3,display:'block'}}>{enrollErr}</span>}
+            </div>
+            <div className="form-group">
+              <label>CGPA <span style={{fontWeight:400,color:'var(--txt3)'}}>up to 2 decimal places</span></label>
+              <input value={form.cgpa} onChange={e=>{set('cgpa',e.target.value);validateCgpa(e.target.value);}} placeholder="8.21"/>
+              {cgpaErr&&<span style={{fontSize:11,color:'var(--danger)',marginTop:3,display:'block'}}>{cgpaErr}</span>}
+            </div>
+            <div className="form-group span-2"><label>Role / Designation *</label><input value={form.role} onChange={e=>set('role',e.target.value)} placeholder="Business Analyst"/></div>
+            <div className="form-group"><label>CTC / Stipend Received</label><input value={form.ctc} onChange={e=>set('ctc',e.target.value)} placeholder="12 LPA"/></div>
+            <div className="form-group"><label>PPO Received?</label>
+              <div style={{display:'flex',gap:10,marginTop:4}}>
+                {[{v:true,l:'Yes'},{v:false,l:'No'}].map(o=>(
+                  <button key={String(o.v)} type="button"
+                    className={`company-pill${form.ppo===o.v?' active':''}`}
+                    onClick={()=>set('ppo',o.v)} style={{padding:'7px 20px'}}>
+                    {form.ppo===o.v?'✓ ':''}{o.l}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="form-group span-2"><label>Overall Review</label><textarea value={form.overallReview} onChange={e=>set('overallReview',e.target.value)} placeholder="Overall impression, company culture, process difficulty..." rows={3}/></div>
+          </div>
+          <div style={{marginBottom:8,fontSize:13,fontWeight:600,color:'var(--txt2)'}}>Interview Rounds</div>
+          <RoundsEditor rounds={form.rounds} onChange={r=>set('rounds',r)}/>
+          <div style={{marginTop:18}} className="form-group">
+            <label>💡 Preparation Tips <span style={{fontWeight:400,color:'var(--txt3)'}}>— overall tips for future candidates</span></label>
+            <textarea value={form.preparationTips} onChange={e=>set('preparationTips',e.target.value)} placeholder="What to prepare, resources used, timeline, key topics to focus on..." rows={4}/>
+          </div>
+        </div>
+        <div className="modal-footer"><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>{initial?'Save Changes':'Publish'}</button></div>
+      </div>
+    </div>
+  );
+}
+
+/* ══════ PUBLISH PAGE ══════ */
+function PublishPage({companies,onRefresh}){
+  const [step,setStep]=useState(1);
+  const [sel,setSel]=useState(null);
+  const [showNewCo,setShowNewCo]=useState(false);
+  const [msg,setMsg]=useState({t:'',m:''});
+  const [busy,setBusy]=useState(false);
+  const E0={candidateName:'',branch:'',enrollmentNumber:'',cgpa:'',role:'',ppo:false,ctc:'',overallReview:'',preparationTips:'',rounds:[{id:'r0',roundName:'OA',mode:'online',details:''}]};
+  const [form,setForm]=useState(E0);
+  const [enrollErr,setEnrollErr]=useState('');
+  const [cgpaErr,setCgpaErr]=useState('');
+  const setF=(k,v)=>setForm(f=>({...f,[k]:v}));
+
+  function validateEnroll(v){if(!v){setEnrollErr('');return true;}if(!ENROLL_RE.test(v)){setEnrollErr('Format: BT24CSE066');return false;}setEnrollErr('');return true;}
+  function validateCgpa(v){if(!v){setCgpaErr('');return true;}if(!CGPA_RE.test(v)){setCgpaErr('0–10, max 2 decimal places');return false;}setCgpaErr('');return true;}
+
+  async function addCo(data){
+    const r=await req('POST','/api/companies',data);
+    const c=r.ok?r.d:demoFB('POST','/api/companies',data);
+    onRefresh();setSel(c);setShowNewCo(false);setStep(2);
+  }
+  async function publish(){
+    if(!form.candidateName.trim()) return setMsg({t:'error',m:'Candidate name required'});
+    if(!form.branch) return setMsg({t:'error',m:'Branch required'});
+    if(!form.role.trim()) return setMsg({t:'error',m:'Role required'});
+    if(form.enrollmentNumber&&!ENROLL_RE.test(form.enrollmentNumber)) return setMsg({t:'error',m:'Fix enrollment number format'});
+    if(form.cgpa&&!CGPA_RE.test(form.cgpa)) return setMsg({t:'error',m:'Fix CGPA value'});
+    setBusy(true);
+    const r=await req('POST','/api/experiences',{...form,companyId:sel.id});
+    if(!r.ok) demoFB('POST','/api/experiences',{...form,companyId:sel.id});
+    onRefresh();
+    setMsg({t:'success',m:`✅ Published experience of ${form.candidateName} at ${sel.name}`});
+    setForm(E0);setSel(null);setStep(1);setBusy(false);
+    setTimeout(()=>setMsg({t:'',m:''}),5000);
+  }
+  return(
+    <div style={{maxWidth:860}}>
+      {msg.m&&<div className={`alert alert-${msg.t}`}>{msg.m}</div>}
+      <div className="step-bar">
+        <div className={`step-dot${step===1?' active':step>1?' done':''}`}>{step>1?Ic.check:'1'}</div>
+        <span className="step-lbl" style={{color:step===1?'var(--accent)':'var(--txt2)'}}>Select Company</span>
+        <div className={`step-line${step>1?' done':''}`}/>
+        <div className={`step-dot${step===2?' active':''}`}>2</div>
+        <span className="step-lbl" style={{color:step===2?'var(--accent)':'var(--txt2)'}}>Candidate Details</span>
+      </div>
+
+      {step===1&&(
+        <div className="card">
+          <div className="card-header"><span className="card-title">🏢 Select Company</span></div>
+          <div className="card-body">
+            <p style={{fontSize:13,color:'var(--txt2)',marginBottom:18}}>Choose an existing company — no need to re-enter details. Or add a new one.</p>
+            {companies.length>0&&(
+              <div style={{marginBottom:20}}>
+                <label style={{display:'block',marginBottom:10}}>Existing Companies</label>
+                <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+                  {companies.map(c=><button key={c.id} type="button" className={`company-pill${sel?.id===c.id?' active':''}`} onClick={()=>setSel(c)}>{sel?.id===c.id?'✓ ':''}{c.name} · {c.type}</button>)}
+                </div>
+              </div>
+            )}
+            {sel&&<div style={{marginBottom:18,padding:14,background:'var(--accent-light)',borderRadius:'var(--r-md)',fontSize:13,border:'1px solid #c5d5fc'}}>
+              <strong style={{color:'var(--accent-text)'}}>{sel.name}</strong>
+              <span style={{color:'var(--txt2)',marginLeft:12}}>{sel.type} · {sel.domain} · {(sel.branches||[]).join(', ')}</span>
+              {sel.ctc&&<span style={{color:'var(--txt2)',marginLeft:12}}>CTC: {sel.ctc}</span>}
+              {sel.ppo&&<span className="badge badge-green" style={{marginLeft:8}}>PPO</span>}
+            </div>}
+            <div style={{display:'flex',gap:10}}>
+              <button className="btn btn-secondary" onClick={()=>setShowNewCo(true)}>{Ic.add} New Company</button>
+              {sel&&<button className="btn btn-primary" onClick={()=>setStep(2)}>Continue with {sel.name} →</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {step===2&&sel&&(
+        <>
+          <div style={{display:'flex',alignItems:'center',gap:12,marginBottom:20}}>
+            <button className="btn btn-ghost btn-sm" onClick={()=>setStep(1)}>← Back</button>
+            <div style={{padding:'6px 16px',background:'var(--accent-light)',borderRadius:'var(--r-md)',fontSize:13,color:'var(--accent-text)',fontWeight:600}}>
+              {sel.name} — {sel.type}{sel.ctc?` · ${sel.ctc}`:''}
+            </div>
+          </div>
+          <div className="card" style={{marginBottom:20}}>
+            <div className="card-header"><span className="card-title">🎓 Candidate Details</span></div>
+            <div className="card-body">
+              <div className="form-grid">
+                <div className="form-group"><label>Name *</label><input value={form.candidateName} onChange={e=>setF('candidateName',e.target.value)} placeholder="Yash Tiwari"/></div>
+                <div className="form-group"><label>Branch *</label><select value={form.branch} onChange={e=>setF('branch',e.target.value)}><option value="">Select</option>{BRANCHES.map(b=><option key={b}>{b}</option>)}</select></div>
+                <div className="form-group">
+                  <label>Enrollment No. <span style={{fontWeight:400,color:'var(--txt3)'}}>e.g. BT24CSE066</span></label>
+                  <input value={form.enrollmentNumber} onChange={e=>{setF('enrollmentNumber',e.target.value.toUpperCase());validateEnroll(e.target.value);}} placeholder="BT24CSE066"/>
+                  {enrollErr&&<span style={{fontSize:11,color:'var(--danger)',marginTop:3,display:'block'}}>{enrollErr}</span>}
+                </div>
+                <div className="form-group">
+                  <label>CGPA <span style={{fontWeight:400,color:'var(--txt3)'}}>max 2 decimal</span></label>
+                  <input value={form.cgpa} onChange={e=>{setF('cgpa',e.target.value);validateCgpa(e.target.value);}} placeholder="8.21"/>
+                  {cgpaErr&&<span style={{fontSize:11,color:'var(--danger)',marginTop:3,display:'block'}}>{cgpaErr}</span>}
+                </div>
+                <div className="form-group span-2"><label>Role *</label><input value={form.role} onChange={e=>setF('role',e.target.value)} placeholder="Business Analyst"/></div>
+                <div className="form-group"><label>CTC / Stipend</label><input value={form.ctc} onChange={e=>setF('ctc',e.target.value)} placeholder="12 LPA"/></div>
+                <div className="form-group"><label>PPO Received?</label>
+                  <div style={{display:'flex',gap:10,marginTop:4}}>
+                    {[{v:true,l:'Yes'},{v:false,l:'No'}].map(o=>(
+                      <button key={String(o.v)} type="button" className={`company-pill${form.ppo===o.v?' active':''}`} onClick={()=>setF('ppo',o.v)} style={{padding:'7px 20px'}}>{form.ppo===o.v?'✓ ':''}{o.l}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="form-group span-2"><label>Overall Review</label><textarea value={form.overallReview} onChange={e=>setF('overallReview',e.target.value)} placeholder="Overall impression, company culture..." rows={3}/></div>
+              </div>
+            </div>
+          </div>
+          <div className="card" style={{marginBottom:20}}>
+            <div className="card-header"><span className="card-title">📋 Interview Rounds</span></div>
+            <div className="card-body"><RoundsEditor rounds={form.rounds} onChange={r=>setF('rounds',r)}/></div>
+          </div>
+          <div className="card" style={{marginBottom:24}}>
+            <div className="card-header"><span className="card-title">💡 Preparation Tips</span></div>
+            <div className="card-body">
+              <div className="form-group">
+                <label>Tips for future candidates <span style={{fontWeight:400,color:'var(--txt3)'}}>— resources, timeline, key areas</span></label>
+                <textarea value={form.preparationTips} onChange={e=>setF('preparationTips',e.target.value)} placeholder="What to prepare, which resources helped, how many weeks before the drive, key topics..." rows={5}/>
+              </div>
+            </div>
+          </div>
+          <div style={{display:'flex',gap:12,justifyContent:'flex-end'}}>
+            <button className="btn btn-ghost" onClick={()=>setStep(1)}>Cancel</button>
+            <button className="btn btn-primary btn-lg" onClick={publish} disabled={busy}>🚀 {busy?'Publishing…':'Publish to Shelf'}</button>
+          </div>
+        </>
+      )}
+      {showNewCo&&<CompanyModal onClose={()=>setShowNewCo(false)} onSave={addCo}/>}
+    </div>
+  );
+}
+
+/* ══════ EXP DETAIL VIEW ══════ */
+function ExpDetail({exp,onClose,onDelete}){
+  const c=exp.company;
+  return(
+    <div className="modal-backdrop"><div className="modal" style={{maxWidth:660}}>
+      <div className="modal-header"><span className="modal-title">{exp.candidateName} — {exp.role}</span><button className="modal-close" onClick={onClose}>×</button></div>
+      <div className="modal-body">
+        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:18}}>
+          {[['Company',c?.name||'—'],['Branch',exp.branch],['Enrollment',exp.enrollmentNumber||'—'],['CGPA',exp.cgpa||'—'],['CTC',exp.ctc||'—'],['PPO',exp.ppo?'Yes ✓':'No'],['Published',fmtDate(exp.publishedAt)],['By',exp.publishedBy]].map(([k,v])=>(
+            <div key={k} style={{background:'var(--surface2)',borderRadius:'var(--r-md)',padding:'10px 14px',border:'1px solid var(--border)'}}>
+              <div style={{fontSize:10,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px',color:'var(--txt3)',marginBottom:3}}>{k}</div>
+              <div style={{fontSize:13,fontWeight:500}}>{v}</div>
+            </div>
+          ))}
+        </div>
+        {exp.overallReview&&<div style={{marginBottom:16,padding:14,background:'var(--surface2)',borderRadius:'var(--r-md)',border:'1px solid var(--border)'}}><div style={{fontSize:10,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px',color:'var(--txt3)',marginBottom:6}}>Overall Review</div><p style={{fontSize:13,lineHeight:1.7}}>{exp.overallReview}</p></div>}
+        <div style={{fontSize:11,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px',color:'var(--txt3)',marginBottom:12}}>Interview Rounds ({exp.rounds?.length||0})</div>
+        <div className="rounds-list">
+          {(exp.rounds||[]).map(r=>(
+            <div key={r.id} className="round-card">
+              <div className="round-header"><span className="round-label">{r.roundName}</span><span className="badge badge-gray">{r.mode}</span></div>
+              <p style={{fontSize:13,lineHeight:1.7}}>{r.details||'No details.'}</p>
+            </div>
+          ))}
+        </div>
+        {exp.preparationTips&&<div style={{marginTop:16,padding:14,background:'#fffbeb',borderRadius:'var(--r-md)',border:'1px solid #f0d090'}}><div style={{fontSize:10,fontWeight:700,textTransform:'uppercase',letterSpacing:'.5px',color:'var(--warning)',marginBottom:6}}>💡 Preparation Tips</div><p style={{fontSize:13,lineHeight:1.7}}>{exp.preparationTips}</p></div>}
+      </div>
+      <div className="modal-footer"><button className="btn btn-danger btn-sm" onClick={onDelete}>{Ic.trash} Delete</button><button className="btn btn-ghost" onClick={onClose}>Close</button></div>
+    </div></div>
+  );
+}
+
+/* ══════ ALL ENTRIES ══════ */
+function EntriesPage({experiences,companies,onRefresh}){
+  const [f,setF]=useState({branch:'',role:'',companyId:'',domain:'',year:''});
+  const [view,setView]=useState(null);
+  const [editExp,setEditExp]=useState(null);
+  const [del,setDel]=useState(null);
+  const [msg,setMsg]=useState('');
+  const set=(k,v)=>setF(p=>({...p,[k]:v}));
+  const years=[...new Set(companies.map(c=>c.passoutYear).filter(Boolean))].sort();
+  const filtered=experiences.filter(e=>{
+    if(f.branch&&e.branch!==f.branch)return false;
+    if(f.role&&!e.role?.toLowerCase().includes(f.role.toLowerCase()))return false;
+    if(f.companyId&&e.companyId!==f.companyId)return false;
+    if(f.domain&&e.company?.domain!==f.domain)return false;
+    if(f.year&&e.company?.passoutYear!=f.year)return false;
+    return true;
+  });
+  async function handleEditSave(form){await api('PUT',`/api/experiences/${editExp.id}`,form);setEditExp(null);onRefresh();setMsg('Updated ✓');setTimeout(()=>setMsg(''),3500);}
+  async function handleDelete(id){await api('DELETE',`/api/experiences/${id}`);setDel(null);setView(null);onRefresh();setMsg('Deleted.');setTimeout(()=>setMsg(''),3000);}
+  return(
+    <div>
+      {msg&&<div className="alert alert-success">{msg}</div>}
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20}}>
+        <h2 style={{fontSize:18,fontWeight:700}}>📋 All Entries</h2>
+        <span style={{fontSize:13,color:'var(--txt2)',fontWeight:500}}>{filtered.length} of {experiences.length}</span>
+      </div>
+      <div className="filter-bar">
+        <select className="filter-select" value={f.branch} onChange={e=>set('branch',e.target.value)}><option value="">All Branches</option>{BRANCHES.map(b=><option key={b}>{b}</option>)}</select>
+        <select className="filter-select" value={f.companyId} onChange={e=>set('companyId',e.target.value)}><option value="">All Companies</option>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <select className="filter-select" value={f.domain} onChange={e=>set('domain',e.target.value)}><option value="">All Domains</option>{DOMAINS.map(d=><option key={d.v} value={d.v}>{d.l}</option>)}</select>
+        <select className="filter-select" value={f.year} onChange={e=>set('year',e.target.value)}><option value="">All Years</option>{years.map(y=><option key={y}>{y}</option>)}</select>
+        <input style={{minWidth:140,fontSize:13,padding:'7px 12px',border:'1.5px solid var(--border)',borderRadius:'var(--r-md)',background:'var(--surface)',outline:'none'}} placeholder="Search role…" value={f.role} onChange={e=>set('role',e.target.value)}/>
+        {Object.values(f).some(Boolean)&&<button className="btn btn-ghost btn-sm" onClick={()=>setF({branch:'',role:'',companyId:'',domain:'',year:''})}>× Clear</button>}
+      </div>
+      {filtered.length===0
+        ?<div className="empty-state">{Ic.list}<p>No entries match filters.</p></div>
+        :<div className="table-wrap">
+          <table>
+            <thead><tr><th>Candidate</th><th>Branch</th><th>Enroll</th><th>Company</th><th>Role</th><th>CTC</th><th>PPO</th><th>Rounds</th><th>Actions</th></tr></thead>
+            <tbody>
+              {filtered.map(e=>(
+                <tr key={e.id}>
+                  <td><strong style={{fontSize:13}}>{e.candidateName}</strong>{e.cgpa&&<div style={{fontSize:11,color:'var(--txt2)'}}>CGPA: {e.cgpa}</div>}</td>
+                  <td><span className="badge badge-gray">{e.branch}</span></td>
+                  <td style={{fontSize:12,color:'var(--txt2)'}}>{e.enrollmentNumber||'—'}</td>
+                  <td style={{fontWeight:500}}>{e.company?.name||'—'}</td>
+                  <td>{e.role}</td>
+                  <td style={{fontSize:12}}>{e.ctc||'—'}</td>
+                  <td>{e.ppo?<span className="badge badge-green">Yes</span>:<span className="badge badge-gray">No</span>}</td>
+                  <td><span className="badge badge-gray">{e.rounds?.length||0}</span></td>
+                  <td><div style={{display:'flex',gap:5}}>
+                    <button className="btn btn-ghost btn-sm"   onClick={()=>setView(e)}>{Ic.eye}</button>
+                    <button className="btn btn-warning btn-sm" onClick={()=>setEditExp(e)}>{Ic.edit}</button>
+                    <button className="btn btn-danger btn-sm"  onClick={()=>setDel(e)}>{Ic.trash}</button>
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      }
+      {view&&<ExpDetail exp={view} onClose={()=>setView(null)} onDelete={()=>{setDel(view);setView(null);}}/>}
+      {editExp&&<ExpModal initial={editExp} companies={companies} onClose={()=>setEditExp(null)} onSave={handleEditSave}/>}
+      {del&&(
+        <div className="modal-backdrop"><div className="modal" style={{maxWidth:380}}>
+          <div className="modal-header"><span className="modal-title">Delete Entry</span><button className="modal-close" onClick={()=>setDel(null)}>×</button></div>
+          <div className="modal-body"><p>Delete experience of <strong>{del.candidateName}</strong>?</p></div>
+          <div className="modal-footer"><button className="btn btn-ghost" onClick={()=>setDel(null)}>Cancel</button><button className="btn btn-danger" onClick={()=>handleDelete(del.id)}>Delete</button></div>
+        </div></div>
+      )}
+    </div>
+  );
+}
+
+/* ══════ AUDIT LOGS ══════ */
+function LogsPage({logs}){
+  const [chain,setChain]=useState(null);
+  const [expand,setExpand]=useState(null);
+  useEffect(()=>{req('GET','/api/logs/verify').then(r=>{if(r.ok)setChain(r.d);});},[logs.length]);
+  const colorMap={PUBLISH_EXPERIENCE:'badge-green',EDIT_EXPERIENCE:'badge-blue',DELETE_EXPERIENCE:'badge-red',ADD_COMPANY:'badge-amber',EDIT_COMPANY:'badge-blue',DELETE_COMPANY:'badge-red'};
+  const short=h=>h?h.slice(0,10)+'…'+h.slice(-8):'—';
+  return(
+    <div>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:20}}>
+        <h2 style={{fontSize:18,fontWeight:700}}>🔐 Audit Logs</h2>
+        {chain&&<span className={`chain-badge ${chain.valid?'chain-ok':'chain-fail'}`}>{chain.valid?'🔗 Chain intact':'⚠️ Chain broken!'} — {chain.total||logs.length} entries</span>}
+      </div>
+      <div className="alert alert-info" style={{marginBottom:20}}>
+        Logs are <strong>permanent and immutable</strong>. Each entry is SHA-256 hashed and chained — tampering breaks all subsequent hashes.
+      </div>
+      {logs.length===0
+        ?<div className="empty-state">{Ic.log}<p>No logs yet.</p></div>
+        :<div className="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>Admin Mail</th><th>Timestamp</th><th>Action</th><th>Subject</th><th>Payload</th><th>Prev Hash</th><th>Hash</th></tr></thead>
+            <tbody>
+              {logs.map((l,i)=>(
+                <tr key={l.id}>
+                  <td style={{color:'var(--txt3)',fontSize:12}}>{logs.length-i}</td>
+                  <td style={{fontSize:12}}>{l.adminMail||l.userEmail||'—'}</td>
+                  <td style={{fontSize:11,fontFamily:'var(--mono)',whiteSpace:'nowrap',color:'var(--txt2)'}}>{fmtTs(l.timestamp)}</td>
+                  <td><span className={`badge ${colorMap[l.action]||'badge-gray'}`}>{l.action}</span></td>
+                  <td style={{fontSize:12,fontWeight:500}}>{l.subject||l.payload?.candidateName||l.payload?.name||'—'}</td>
+                  <td>
+                    <button className="btn btn-ghost btn-sm" onClick={()=>setExpand(expand===l.id?null:l.id)} style={{fontSize:11}}>
+                      {expand===l.id?'Hide':'JSON'}
+                    </button>
+                    {expand===l.id&&(
+                      <pre style={{fontSize:10,background:'var(--surface2)',border:'1px solid var(--border)',padding:10,borderRadius:'var(--r-md)',marginTop:8,overflow:'auto',maxWidth:400,fontFamily:'var(--mono)',lineHeight:1.5,position:'absolute',zIndex:10,boxShadow:'var(--sh-lg)'}}>
+                        {JSON.stringify(l.payload,null,2)}
+                      </pre>
+                    )}
+                  </td>
+                  <td>
+                    <span className="hash-cell" title={l.previousHash}>
+                      {l.previousHash==='0'.repeat(64)
+                        ?<span style={{fontFamily:'var(--mono)',fontSize:10,color:'var(--txt3)'}}>GENESIS</span>
+                        :short(l.previousHash)}
+                    </span>
+                  </td>
+                  <td><span className="hash-cell hash-valid" title={l.hash}>{short(l.hash)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  );
+}
+
+/* ══════ APP ROOT ══════ */
+function App(){
+  const [user,setUser]=useState(()=>{
+    try{
+      const u=localStorage.getItem('cs_user');
+      if(u){const p=JSON.parse(u);if(p.role==='admin')return p;}
+      const t=localStorage.getItem('cs_tok');
+      if(!t||t==='demo')return t?{email:'admin@vnit.ac.in',name:'VNIT Admin',role:'admin'}:null;
+      const [email,role]=atob(t).split(':');
+      if(role!=='admin'){localStorage.removeItem('cs_tok');localStorage.removeItem('cs_user');return null;}
+      return{email,role,name:email};
+    }catch{return null;}
+  });
+  const [active,setActive]=useState('dashboard');
+  const [cos,setCos]=useState([]);const [exps,setExps]=useState([]);const [logs,setLogs]=useState([]);
+  const [loaded,setLoaded]=useState(false);
+
+  async function loadAll(){
+    const[c,e,l]=await Promise.all([api('GET','/api/companies'),api('GET','/api/experiences'),api('GET','/api/logs')]);
+    setCos(c||[]);setExps(e||[]);setLogs(l||[]);setLoaded(true);
+  }
+  useEffect(()=>{if(user)loadAll();},[user]);
+
+  function logout(){localStorage.removeItem('cs_tok');localStorage.removeItem('cs_user');window.location.href='login.html';}
+
+  // Not logged in or not admin → go to login
+  if(!user){window.location.href='login.html';return null;}
+  if(!loaded)return<div style={{width:'100vw',height:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:'var(--bg)',color:'var(--txt2)'}}>Loading…</div>;
+
+  const titles={dashboard:'Dashboard',add:'Publish Experience',entries:'All Entries',companies:'Companies',logs:'Audit Logs'};
+  return(
+    <div className="app-shell">
+      <Sidebar active={active} setActive={setActive} user={user} onLogout={logout}/>
+      <div className="main">
+        <div className="topbar">
+          <span className="topbar-title">{titles[active]}</span>
+          <div className="topbar-actions">
+            {demo&&<span className="demo-badge">⚡ Demo Mode</span>}
+            <button className="btn btn-ghost btn-sm" onClick={()=>window.open('website.html','_blank')}>{Ic.ext} View Website</button>
+          </div>
+        </div>
+        <div className="page-content">
+          {active==='dashboard'&&<Dashboard companies={cos} experiences={exps} logs={logs}/>}
+          {active==='add'      &&<PublishPage companies={cos} onRefresh={loadAll}/>}
+          {active==='entries'  &&<EntriesPage experiences={exps} companies={cos} onRefresh={loadAll}/>}
+          {active==='companies'&&<CompaniesPage companies={cos} onRefresh={loadAll}/>}
+          {active==='logs'     &&<LogsPage logs={logs}/>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>

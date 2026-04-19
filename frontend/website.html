@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Company Shelf — VNIT Placement Portal</title>
+<link rel="stylesheet" href="styleweb.css"/>
+</head>
+<body>
+
+<!-- TOPNAV -->
+<nav class="topnav">
+  <div class="topnav-brand">
+    <div class="topnav-logo-icon">📚</div>
+    <div class="topnav-brand-text">
+      <h1>Company Shelf</h1>
+      <p>VNIT Training &amp; Placement</p>
+    </div>
+  </div>
+  <div class="topnav-right">
+    <div class="live-badge" id="liveBadge">Loading…</div>
+    <div class="topnav-pills">
+      <button class="nav-pill active" onclick="showSection('companies')">Companies</button>
+      <button class="nav-pill"        onclick="showSection('experiences')">Experiences</button>
+    </div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-inner">
+    <h1>Placement &amp; Internship <em>Experiences</em></h1>
+    <p class="hero-sub">Real interview experiences shared by VNIT students. Find companies relevant to your branch, CGPA, and interests.</p>
+    <div class="hero-stats">
+      <div class="hero-stat"><strong id="hCo">0</strong><span>Companies</span></div>
+      <div class="hero-stat"><strong id="hExp">0</strong><span>Experiences</span></div>
+      <div class="hero-stat"><strong id="hRoles">0</strong><span>Unique Roles</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- TIMELINE -->
+<div class="timeline-wrap">
+  <div class="tl-header">
+    <span class="tl-title">📅 Hiring Timeline</span>
+    <span class="tl-note">⚠️ Tentative — dates may change. Verify with official T&amp;P notices.</span>
+  </div>
+  <div class="tl-scroll">
+    <div class="tl-track" id="tlTrack">
+      <div style="color:#94a3b8;font-size:12px;padding:12px 0">Loading timeline…</div>
+    </div>
+  </div>
+</div>
+
+<!-- SEARCH + FILTER BAR -->
+<div class="search-bar">
+  <div class="search-row">
+    <!-- Search -->
+    <div class="search-box">
+      <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"/></svg>
+      <input type="text" id="searchInput" placeholder="Search company or role…" oninput="applyFilters()"/>
+    </div>
+
+    <!-- Branch multi-select -->
+    <div class="filter-group" id="fgBranch">
+      <button class="filter-btn" id="btnBranch" onclick="toggleDropdown('ddBranch','btnBranch')">
+        Branch <span id="lblBranch"></span>
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+      </button>
+      <div class="filter-dropdown" id="ddBranch"></div>
+    </div>
+
+    <!-- Domain multi-select -->
+    <div class="filter-group" id="fgDomain">
+      <button class="filter-btn" id="btnDomain" onclick="toggleDropdown('ddDomain','btnDomain')">
+        Domain <span id="lblDomain"></span>
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+      </button>
+      <div class="filter-dropdown" id="ddDomain"></div>
+    </div>
+
+    <!-- Role multi-select -->
+    <div class="filter-group" id="fgRole">
+      <button class="filter-btn" id="btnRole" onclick="toggleDropdown('ddRole','btnRole')">
+        Role <span id="lblRole"></span>
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+      </button>
+      <div class="filter-dropdown" id="ddRole"></div>
+    </div>
+
+    <!-- CGPA filter -->
+    <div class="filter-group" id="fgCgpa">
+      <button class="filter-btn" id="btnCgpa" onclick="toggleDropdown('ddCgpa','btnCgpa')">
+        CGPA <span id="lblCgpa"></span>
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+      </button>
+      <div class="filter-dropdown" id="ddCgpa">
+        <div class="filter-option" data-group="cgpa" data-val="no_backlogs" onclick="toggleOption(this)"><span class="filter-check"></span>No Backlogs</div>
+        <div class="filter-option" data-group="cgpa" data-val="cgpa"        onclick="toggleOption(this)"><span class="filter-check"></span>Has CGPA Cutoff</div>
+      </div>
+    </div>
+
+    <!-- Type filter -->
+    <div class="filter-group" id="fgType">
+      <button class="filter-btn" id="btnType" onclick="toggleDropdown('ddType','btnType')">
+        Type <span id="lblType"></span>
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+      </button>
+      <div class="filter-dropdown" id="ddType">
+        <div class="filter-option" data-group="type" data-val="placement" onclick="toggleOption(this)"><span class="filter-check"></span>Placement</div>
+        <div class="filter-option" data-group="type" data-val="intern"    onclick="toggleOption(this)"><span class="filter-check"></span>Internship</div>
+      </div>
+    </div>
+
+    <button class="clear-btn" onclick="clearAll()">× Clear</button>
+    <span class="result-count" id="resultCount"></span>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="content">
+  <div id="secCompanies">
+    <div class="section-head">
+      <span class="section-title">🏢 Companies <span class="section-count" id="coCnt"></span></span>
+    </div>
+    <div class="companies-grid" id="coGrid"></div>
+  </div>
+  <div id="secExperiences" style="display:none">
+    <div class="section-head">
+      <span class="section-title">🎓 Experiences <span class="section-count" id="expCnt"></span></span>
+    </div>
+    <div class="exp-grid" id="expGrid"></div>
+  </div>
+</div>
+
+<div class="footer">
+  <div class="footer-inner">
+    <div class="footer-brand">📚 Company Shelf</div>
+    <p>VNIT Training &amp; Placement · Read-only public portal · Updated by T&amp;P admins</p>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-backdrop" id="theModal" style="display:none" onclick="maybeClose(event)">
+  <div class="modal" id="modalContent"></div>
+</div>
+
+<script>
+const API  = 'http://localhost:5000';
+let allCos = [], allExps = [];
+let curSection = 'companies';
+
+// Multi-select state
+const SEL = { branch: new Set(), domain: new Set(), role: new Set(), cgpa: new Set(), type: new Set() };
+
+/* ── STATIC TIMELINE companies (VNIT regulars with approximate dates) ── */
+const STATIC_TL = [
+  { name:'Infosys',       date:'2025-08-10', type:'placement', domain:'tech' },
+  { name:'TCS',           date:'2025-08-20', type:'placement', domain:'tech' },
+  { name:'Wipro',         date:'2025-08-28', type:'placement', domain:'tech' },
+  { name:'L&T',           date:'2025-09-05', type:'placement', domain:'core' },
+  { name:'Cognizant',     date:'2025-09-12', type:'placement', domain:'tech' },
+  { name:'HCL',           date:'2025-09-20', type:'placement', domain:'tech' },
+  { name:'Tata Steel',    date:'2025-10-02', type:'intern',    domain:'core' },
+  { name:'BHEL',          date:'2025-10-15', type:'intern',    domain:'core' },
+  { name:'ProcDNA',       date:'2025-11-01', type:'placement', domain:'tech' },
+  { name:'Deloitte',      date:'2025-11-12', type:'placement', domain:'other' },
+  { name:'Accenture',     date:'2025-11-22', type:'placement', domain:'tech' },
+  { name:'Microsoft',     date:'2025-12-05', type:'placement', domain:'tech' },
+  { name:'Goldman Sachs', date:'2025-12-15', type:'placement', domain:'other' },
+  { name:'Amazon',        date:'2026-01-10', type:'placement', domain:'tech' },
+  { name:'Google',        date:'2026-02-01', type:'placement', domain:'tech' },
+];
+
+/* ── DEMO DATA ── */
+const DEMO = {
+  companies: [
+    {id:'c1',name:'ProcDNA',type:'placement',domain:'tech',branches:['CSE','IT'],cgpaCriteria:'cgpa',cgpaValue:'7.5',dateOfHiring:'2025-11-01',passoutYear:'2025',ctc:'12 LPA',ppo:false},
+    {id:'c2',name:'Tata Steel',type:'intern',domain:'core',branches:['MECH','MME'],cgpaCriteria:'no_backlogs',dateOfHiring:'2025-10-02',passoutYear:'2025',ctc:'40K/mo',ppo:true},
+  ],
+  experiences: [
+    {id:'e1',companyId:'c1',candidateName:'Yash Tiwari',branch:'CSE',enrollmentNumber:'BT21CSE001',cgpa:'8.21',role:'Business Analyst',ctc:'12 LPA',ppo:false,
+     overallReview:'Great culture, smooth process.',preparationTips:'Brush SQL and case studies. Know your resume.',
+     rounds:[{id:'r1',roundName:'OA',mode:'online',details:'60 min, 2 DSA problems.'},{id:'r2',roundName:'Interview',mode:'online',details:'HR + technical.'}],
+     publishedAt:'2025-01-10T10:00:00Z',publishedBy:'admin@vnit.ac.in'},
+  ],
+};
+
+/* ── FETCH ── */
+async function fetchData() {
+  try {
+    const [cr,er] = await Promise.all([fetch(`${API}/api/companies`), fetch(`${API}/api/experiences`)]);
+    allCos  = cr.ok ? await cr.json() : DEMO.companies;
+    allExps = er.ok ? await er.json() : DEMO.experiences;
+  } catch { allCos = DEMO.companies; allExps = DEMO.experiences; }
+  buildDynamicFilters();
+  updateStats();
+  renderTimeline();
+  applyFilters();
+}
+
+/* ── STATS ── */
+function updateStats() {
+  document.getElementById('hCo').textContent    = allCos.length;
+  document.getElementById('hExp').textContent   = allExps.length;
+  document.getElementById('hRoles').textContent = new Set(allExps.map(e=>e.role).filter(Boolean)).size;
+  document.getElementById('liveBadge').textContent = `${allCos.length} co · ${allExps.length} exp`;
+}
+
+/* ── DYNAMIC FILTER OPTIONS (branch, role) ── */
+function buildDynamicFilters() {
+  // Branches from companies
+  const branches = [...new Set(allCos.flatMap(c=>c.branches||[]))].sort();
+  const ddB = document.getElementById('ddBranch');
+  ddB.innerHTML = branches.map(b=>`<div class="filter-option" data-group="branch" data-val="${b}" onclick="toggleOption(this)"><span class="filter-check"></span>${b}</div>`).join('');
+
+  // Domains
+  const ddD = document.getElementById('ddDomain');
+  ddD.innerHTML = [['tech','Tech'],['core','Core'],['other','Other']].map(([v,l])=>
+    `<div class="filter-option" data-group="domain" data-val="${v}" onclick="toggleOption(this)"><span class="filter-check"></span>${l}</div>`).join('');
+
+  // Roles from experiences
+  const roles = [...new Set(allExps.map(e=>e.role).filter(Boolean))].sort();
+  const ddR = document.getElementById('ddRole');
+  ddR.innerHTML = roles.map(r=>`<div class="filter-option" data-group="role" data-val="${r}" onclick="toggleOption(this)"><span class="filter-check"></span>${r}</div>`).join('');
+}
+
+/* ── DROPDOWN TOGGLE ── */
+function toggleDropdown(ddId, btnId) {
+  const dd  = document.getElementById(ddId);
+  const isOpen = dd.classList.contains('open');
+  // close all
+  document.querySelectorAll('.filter-dropdown').forEach(d=>d.classList.remove('open'));
+  if (!isOpen) dd.classList.add('open');
+}
+// Close dropdowns when clicking outside
+document.addEventListener('click', e=>{
+  if (!e.target.closest('.filter-group')) {
+    document.querySelectorAll('.filter-dropdown').forEach(d=>d.classList.remove('open'));
+  }
+});
+
+/* ── TOGGLE OPTION ── */
+function toggleOption(el) {
+  const group = el.dataset.group;
+  const val   = el.dataset.val;
+  if (SEL[group].has(val)) { SEL[group].delete(val); el.classList.remove('selected'); el.querySelector('.filter-check').textContent=''; }
+  else                     { SEL[group].add(val);    el.classList.add('selected');    el.querySelector('.filter-check').textContent='✓'; }
+  updateFilterLabels();
+  applyFilters();
+}
+
+function updateFilterLabels() {
+  const pairs = [['branch','lblBranch','btnBranch'],['domain','lblDomain','btnDomain'],['role','lblRole','btnRole'],['cgpa','lblCgpa','btnCgpa'],['type','lblType','btnType']];
+  pairs.forEach(([g,lblId,btnId])=>{
+    const n   = SEL[g].size;
+    const lbl = document.getElementById(lblId);
+    const btn = document.getElementById(btnId);
+    if (n>0) { lbl.textContent=` (${n})`; btn.classList.add('has-value'); }
+    else     { lbl.textContent='';         btn.classList.remove('has-value'); }
+  });
+}
+
+function clearAll() {
+  Object.keys(SEL).forEach(g=>SEL[g].clear());
+  document.querySelectorAll('.filter-option').forEach(el=>{ el.classList.remove('selected'); el.querySelector('.filter-check').textContent=''; });
+  document.getElementById('searchInput').value='';
+  updateFilterLabels();
+  applyFilters();
+}
+
+/* ── FILTER LOGIC ── */
+function applyFilters() {
+  const q = document.getElementById('searchInput').value.toLowerCase().trim();
+
+  const fCos = allCos.filter(c=>{
+    if (q && !c.name.toLowerCase().includes(q)) return false;
+    if (SEL.branch.size && !(c.branches||[]).some(b=>SEL.branch.has(b))) return false;
+    if (SEL.domain.size && !SEL.domain.has(c.domain)) return false;
+    if (SEL.type.size   && !SEL.type.has(c.type))   return false;
+    if (SEL.cgpa.size   && !SEL.cgpa.has(c.cgpaCriteria)) return false;
+    return true;
+  });
+
+  const fExps = allExps.filter(e=>{
+    const c = allCos.find(x=>x.id===e.companyId)||e.company||{};
+    if (q && !c.name?.toLowerCase().includes(q) && !e.role?.toLowerCase().includes(q) && !e.candidateName?.toLowerCase().includes(q)) return false;
+    if (SEL.branch.size && !SEL.branch.has(e.branch)) return false;
+    if (SEL.domain.size && !SEL.domain.has(c.domain)) return false;
+    if (SEL.type.size   && !SEL.type.has(c.type)) return false;
+    if (SEL.role.size   && !SEL.role.has(e.role)) return false;
+    return true;
+  });
+
+  const hasFilter = q || Object.values(SEL).some(s=>s.size>0);
+  const total = curSection==='companies'?fCos.length:fExps.length;
+  document.getElementById('resultCount').textContent = hasFilter ? `${total} result${total!==1?'s':''}` : '';
+
+  renderCos(fCos);
+  renderExps(fExps);
+  document.getElementById('coCnt').textContent  = `(${fCos.length})`;
+  document.getElementById('expCnt').textContent = `(${fExps.length})`;
+}
+
+/* ── TIMELINE ── */
+function renderTimeline() {
+  const now = new Date();
+  // Merge static with live data: if a company in allCos matches a static name, use its real date
+  const merged = STATIC_TL.map(s=>{
+    const live = allCos.find(c=>c.name.toLowerCase()===s.name.toLowerCase());
+    return live ? { ...s, date: live.dateOfHiring||s.date, liveId: live.id } : s;
+  });
+  // Also add any live companies not in static list
+  allCos.forEach(c=>{
+    if (!merged.find(s=>s.liveId===c.id)) merged.push({ name:c.name, date:c.dateOfHiring||null, type:c.type, domain:c.domain, liveId:c.id });
+  });
+
+  const sorted = merged.filter(x=>x.name).sort((a,b)=>{
+    if (!a.date && !b.date) return 0;
+    if (!a.date) return 1; if (!b.date) return -1;
+    return new Date(a.date)-new Date(b.date);
+  });
+
+  if (!sorted.length) { document.getElementById('tlTrack').innerHTML='<span style="color:#94a3b8;font-size:12px">No companies yet.</span>'; return; }
+
+  const track = document.getElementById('tlTrack');
+  track.innerHTML = sorted.map((c,i)=>{
+    const d = c.date ? new Date(c.date) : null;
+    const diff = d ? d-now : null;
+    let status='unknown', label='TBD', dateStr='TBD';
+    if (d) {
+      dateStr = d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+      if      (diff < -30*864e5)  { status='past';   label='Done'; }
+      else if (diff < 14*864e5)   { status='soon';   label='Soon'; }
+      else if (diff < 90*864e5)   { status='active'; label='Upcoming'; }
+      else                        { status='future'; label='Later'; }
+    }
+    const abbr  = c.name.split(' ').map(w=>w[0]).slice(0,2).join('');
+    const expCt = allExps.filter(e=>e.companyId===c.liveId).length;
+    const clickable = c.liveId ? `onclick="openCoDetail('${c.liveId}')"` : '';
+    return `
+    <div class="tl-item">
+      <div class="tl-node">
+        <a class="tl-dot ${status}" title="${c.name}" ${clickable} style="cursor:${c.liveId?'pointer':'default'}">${expCt>0?'✓':abbr}</a>
+        <div class="tl-label">
+          <div class="tl-name" ${clickable}>${c.name}</div>
+          <div class="tl-date">${dateStr}</div>
+          <span class="tl-badge ${status}">${label}</span>
+        </div>
+      </div>
+      ${i<sorted.length-1?`<div class="tl-line ${status==='past'?'past':'future'}"></div>`:''}
+    </div>`;
+  }).join('');
+}
+
+/* ── RENDER COMPANIES ── */
+function abbr(name) { return name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
+function fmtD(d) { return d?new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'TBD'; }
+
+function renderCos(list) {
+  const g = document.getElementById('coGrid');
+  if (!list.length) { g.innerHTML='<div class="empty" style="grid-column:1/-1"><span class="emoji">🔍</span><p>No companies match</p><small>Try adjusting filters</small></div>'; return; }
+  g.innerHTML = list.map(c=>{
+    const exps = allExps.filter(e=>e.companyId===c.id);
+    const domClass = c.domain==='tech'?'tech':c.domain==='core'?'core':'other';
+    const typBadge = c.type==='placement'?'<span class="badge badge-indigo">Placement</span>':'<span class="badge badge-teal">Intern</span>';
+    const domBadge = c.domain==='tech'?'<span class="badge badge-indigo">Tech</span>':c.domain==='core'?'<span class="badge badge-amber">Core</span>':'<span class="badge badge-gray">Other</span>';
+    const branches = (c.branches||[]).slice(0,4).map(b=>`<span class="tag">${b}</span>`).join('')+(c.branches?.length>4?`<span class="tag">+${c.branches.length-4}</span>`:'');
+    return `
+    <div class="company-card" onclick="openCoDetail('${c.id}')">
+      <div class="company-card-top">
+        <div class="company-abbr ${domClass}">${abbr(c.name)}</div>
+        <div style="flex:1">
+          <div class="company-name">${c.name}</div>
+          <div class="company-badges">${typBadge}${domBadge}${c.ppo?'<span class="badge badge-green">PPO</span>':''}</div>
+        </div>
+      </div>
+      <div class="company-card-body">
+        <div class="detail-row"><span class="dk">CGPA Requirement</span><span class="dv">${c.cgpaCriteria==='cgpa'?`≥ ${c.cgpaValue} CGPA`:'No Backlogs'}</span></div>
+        <div class="detail-row"><span class="dk">CTC / Stipend</span><span class="dv">${c.ctc||'—'}</span></div>
+        <div class="detail-row"><span class="dk">Eligible Branches</span><span class="dv"><div class="tag-list" style="justify-content:flex-end">${branches}</div></span></div>
+        <div class="detail-row"><span class="dk">Hiring Date</span><span class="dv">${fmtD(c.dateOfHiring)}</span></div>
+        <div class="detail-row"><span class="dk">Passout Year</span><span class="dv">${c.passoutYear||'—'}</span></div>
+      </div>
+      <div class="company-card-foot">
+        <span class="exp-count-badge">📝 ${exps.length} experience${exps.length!==1?'s':''}</span>
+        <button class="view-link">View details →</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ── RENDER EXPERIENCES ── */
+function renderExps(list) {
+  const g = document.getElementById('expGrid');
+  if (!list.length) { g.innerHTML='<div class="empty" style="grid-column:1/-1"><span class="emoji">🔍</span><p>No experiences match</p></div>'; return; }
+  g.innerHTML = list.map(e=>{
+    const c = allCos.find(x=>x.id===e.companyId)||e.company||{name:'—'};
+    const rounds = (e.rounds||[]).map(r=>`<span class="round-chip">${r.roundName}</span>`).join('');
+    return `
+    <div class="exp-card" onclick="openExpDetail('${e.id}')">
+      <div class="exp-card-head">
+        <div><div class="exp-name">${e.candidateName}</div><div class="exp-role">${e.role} · <span class="badge badge-gray" style="font-size:10px">${e.branch}</span></div></div>
+        ${e.cgpa?`<span class="badge badge-indigo" style="align-self:flex-start;white-space:nowrap">${e.cgpa} CGPA</span>`:''}
+      </div>
+      <div class="exp-company-tag">🏢 ${c.name}${e.ctc?` <span class="badge badge-teal" style="font-size:10px">${e.ctc}</span>`:''}${e.ppo?'<span class="badge badge-green" style="font-size:10px;margin-left:4px">PPO</span>':''}</div>
+      ${e.overallReview?`<div class="exp-preview">${e.overallReview}</div>`:''}
+      <div class="exp-rounds">${rounds}</div>
+      <div class="exp-foot">
+        <span class="exp-meta">${(e.rounds||[]).length} rounds · ${new Date(e.publishedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</span>
+        <span style="font-size:11px;color:var(--accent);font-weight:600">Read →</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ── OPEN COMPANY DETAIL ── */
+function openCoDetail(coId) {
+  const c    = allCos.find(x=>x.id===coId); if (!c) return;
+  const exps = allExps.filter(e=>e.companyId===coId);
+  const domClass = c.domain==='tech'?'tech':c.domain==='core'?'core':'other';
+  const typBadge = c.type==='placement'?'<span class="badge badge-indigo">Placement</span>':'<span class="badge badge-teal">Intern</span>';
+  const domBadge = c.domain==='tech'?'<span class="badge badge-indigo">Tech</span>':c.domain==='core'?'<span class="badge badge-amber">Core</span>':'<span class="badge badge-gray">Other</span>';
+  const expHtml = exps.length===0
+    ? '<div class="empty" style="padding:28px 0"><span class="emoji" style="font-size:32px">📭</span><p style="font-size:13px">No experiences yet for this company.</p></div>'
+    : exps.map(e=>`
+      <div class="exp-card" style="margin-bottom:10px" onclick="closeModal();setTimeout(()=>openExpDetail('${e.id}'),80)">
+        <div class="exp-card-head"><div><div class="exp-name">${e.candidateName}</div><div class="exp-role">${e.role} · ${e.branch}</div></div>${e.cgpa?`<span class="badge badge-indigo">${e.cgpa}</span>`:''}</div>
+        ${e.overallReview?`<div class="exp-preview" style="-webkit-line-clamp:2">${e.overallReview}</div>`:''}
+        <div class="exp-rounds">${(e.rounds||[]).map(r=>`<span class="round-chip">${r.roundName}</span>`).join('')}</div>
+      </div>`).join('');
+
+  document.getElementById('modalContent').innerHTML=`
+    <div class="modal-header">
+      <div style="display:flex;align-items:center;gap:14px">
+        <div class="company-abbr ${domClass}" style="width:52px;height:52px;font-size:17px;border-radius:14px">${abbr(c.name)}</div>
+        <div><div style="font-family:var(--font-h);font-size:20px;font-weight:700">${c.name}</div>
+          <div style="display:flex;gap:6px;margin-top:5px">${typBadge}${domBadge}${c.ppo?'<span class="badge badge-green">PPO</span>':''}</div></div>
+      </div>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-grid">
+        <div class="info-cell"><div class="ik">CGPA Requirement</div><div class="iv">${c.cgpaCriteria==='cgpa'?`≥ ${c.cgpaValue} CGPA`:'No Backlogs'}</div></div>
+        <div class="info-cell"><div class="ik">CTC / Stipend</div><div class="iv">${c.ctc||'—'}</div></div>
+        <div class="info-cell"><div class="ik">Hiring Date</div><div class="iv">${fmtD(c.dateOfHiring)}</div></div>
+        <div class="info-cell"><div class="ik">Passout Year</div><div class="iv">${c.passoutYear||'—'}</div></div>
+        <div class="info-cell" style="grid-column:span 2"><div class="ik">Eligible Branches</div><div class="iv"><div class="tag-list" style="margin-top:4px">${(c.branches||[]).map(b=>`<span class="tag">${b}</span>`).join('')}</div></div></div>
+      </div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--txt3);margin-bottom:12px">Experiences (${exps.length})</div>
+      ${expHtml}
+    </div>`;
+  document.getElementById('theModal').style.display='flex';
+}
+
+/* ── OPEN EXPERIENCE DETAIL ── */
+function openExpDetail(expId) {
+  const e = allExps.find(x=>x.id===expId); if (!e) return;
+  const c = allCos.find(x=>x.id===e.companyId)||e.company||{name:'—'};
+  const roundsHtml = (e.rounds||[]).map(r=>`
+    <div class="round-detail">
+      <div class="round-detail-head"><span class="round-name-pill">${r.roundName}</span><span class="round-mode-pill">${r.mode}</span></div>
+      <p class="round-text">${r.details||'No details provided.'}</p>
+    </div>`).join('');
+
+  document.getElementById('modalContent').innerHTML=`
+    <div class="modal-header">
+      <div>
+        <div style="font-family:var(--font-h);font-size:19px;font-weight:700">${e.candidateName}</div>
+        <div style="font-size:13px;color:var(--txt2);margin-top:3px">${e.role} at ${c.name}</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-grid">
+        <div class="info-cell"><div class="ik">Company</div><div class="iv">${c.name}</div></div>
+        <div class="info-cell"><div class="ik">Branch</div><div class="iv">${e.branch}</div></div>
+        <div class="info-cell"><div class="ik">Enrollment No.</div><div class="iv">${e.enrollmentNumber||'—'}</div></div>
+        <div class="info-cell"><div class="ik">CGPA</div><div class="iv">${e.cgpa||'—'}</div></div>
+        <div class="info-cell"><div class="ik">CTC / Stipend</div><div class="iv">${e.ctc||'—'}</div></div>
+        <div class="info-cell"><div class="ik">PPO</div><div class="iv">${e.ppo?'Yes ✓':'No'}</div></div>
+      </div>
+      ${e.overallReview?`<div class="review-box"><div class="rk">Overall Review</div><p>${e.overallReview}</p></div>`:''}
+      <div class="rounds-title">Interview Rounds (${(e.rounds||[]).length})</div>
+      ${roundsHtml}
+      ${e.preparationTips?`<div class="tips-box"><div class="tk">💡 Preparation Tips</div><p>${e.preparationTips}</p></div>`:''}
+      <div class="modal-pub">
+        <span>Published by ${e.publishedBy}</span>
+        <span>${new Date(e.publishedAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</span>
+      </div>
+    </div>`;
+  document.getElementById('theModal').style.display='flex';
+}
+
+function closeModal()  { document.getElementById('theModal').style.display='none'; }
+function maybeClose(e) { if(e.target===document.getElementById('theModal')) closeModal(); }
+
+function showSection(s) {
+  curSection = s;
+  document.getElementById('secCompanies').style.display   = s==='companies'   ? '':'none';
+  document.getElementById('secExperiences').style.display = s==='experiences' ? '':'none';
+  document.querySelectorAll('.nav-pill').forEach((b,i)=>b.classList.toggle('active',i===(s==='companies'?0:1)));
+  applyFilters();
+}
+
+// Auto-refresh every 30s
+setInterval(fetchData, 30000);
+fetchData();
+</script>
+</body>
+</html>
